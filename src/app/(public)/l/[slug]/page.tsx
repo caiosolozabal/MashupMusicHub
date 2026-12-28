@@ -38,6 +38,11 @@ export default function PublicGuestListPage() {
         }
 
         const slugData = slugSnap.data() as UrlSlug;
+        if (!slugData.listId) {
+          setError('Este endereço não corresponde a uma lista.');
+          setIsLoading(false);
+          return;
+        }
         const [eventSnap, listSnap] = await Promise.all([
           getDoc(doc(db, 'guest_events', slugData.eventId)),
           getDoc(doc(db, 'guest_events', slugData.eventId, 'lists', slugData.listId))

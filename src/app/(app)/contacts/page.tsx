@@ -214,10 +214,9 @@ export default function CRMContactsPage() {
                       </TableRow>
                     ) : (
                       filteredContacts.map((c) => (
-                        <TableRow key={c.id} className="hover:bg-muted/30 cursor-pointer" asChild>
-                          <Link href={`/contacts/${c.id}`}>
+                        <TableRow key={c.id} className="relative hover:bg-muted/30">
                             <TableCell className="py-4">
-                              <div className="font-bold text-sm">{c.name}</div>
+                              <Link href={`/contacts/${c.id}`} className="font-bold text-sm after:absolute after:inset-0">{c.name}</Link>
                               {c.instagram && (
                                 <div className="text-[10px] text-primary font-bold flex items-center gap-1 mt-0.5">
                                   <Instagram className="h-2.5 w-2.5" />
@@ -250,7 +249,6 @@ export default function CRMContactsPage() {
                             <TableCell>
                               <ChevronRight className="h-4 w-4 text-muted-foreground" />
                             </TableCell>
-                          </Link>
                         </TableRow>
                       ))
                     )}

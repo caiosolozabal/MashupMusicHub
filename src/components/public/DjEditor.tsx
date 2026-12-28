@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
-import { doc, runTransaction } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { resolveDj, type PublicDj } from '@/lib/public-djs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,7 +42,7 @@ export default function DjEditor({ dj, onClose, onSaved }: Props) {
     setBusy(true);
     setError('');
     try {
-      const destination = doc(db, 'publicDjs', slug);
+      const destination = doc(db, 'showcase_djs', slug);
       const field = (key: string) => String(data[key] ?? '').trim();
       const profile: PublicDj = {
         slug, nome: field('name'), resumoBooking: field('summary'), bioLonga: field('bio'),
@@ -56,7 +56,7 @@ export default function DjEditor({ dj, onClose, onSaved }: Props) {
         if (profile.presskitUrl && new URL(profile.presskitUrl).protocol !== 'https:')
           throw Error('Use um link HTTPS para o presskit.');
         if (file) {
-          const target = ref(storage, 'dj-photos/' + crypto.randomUUID());
+          const target = ref(storage, 'showcase/djs/' + slug + '/' + crypto.randomUUID());
           await uploadBytes(target, file);
           profile.fotoUrl = await getDownloadURL(target);
         }
@@ -65,7 +65,11 @@ export default function DjEditor({ dj, onClose, onSaved }: Props) {
         const current = resolveDj(slug, (await transaction.get(destination)).data());
         if (!dj && current) throw Error('Este endereço já está em uso.');
         if (dj && !current) throw Error('Este DJ já foi excluído.');
-        transaction.set(destination, remove ? { archived: true } : profile);
+        if (remove) {
+          transaction.set(destination, { archived: true });
+        } else {
+          transaction.set(destination, { ...profile, archived: false, updatedAt: serverTimestamp() }, { merge: true });
+        }
       });
       onSaved(remove ? '' : slug);
     } catch (e) {

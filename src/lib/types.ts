@@ -1,4 +1,5 @@
 
+export type { UserRole } from '@/context/AuthContext';
 import type { UserRole } from '@/context/AuthContext';
 import type { Timestamp } from 'firebase/firestore';
 

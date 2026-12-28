@@ -631,8 +631,8 @@ export default function SettlementsPage() {
             {isActionAllowed && (
               <div className="space-y-1 xl:col-span-1">
                   <Label htmlFor='dj-select' className="text-xs font-semibold">DJ *</Label>
-                  <Select inputId='dj-select' value={selectedDjId} onValueChange={setSelectedDjId} disabled={isLoadingDjs}>
-                      <SelectTrigger className="h-9">
+                  <Select value={selectedDjId} onValueChange={setSelectedDjId} disabled={isLoadingDjs}>
+                      <SelectTrigger id="dj-select" className="h-9">
                       <SelectValue placeholder={isLoadingDjs ? "Carregando..." : "Selecione o DJ"} />
                       </SelectTrigger>
                       <SelectContent>
@@ -1069,7 +1069,7 @@ export default function SettlementsPage() {
                 <Button variant="outline" onClick={() => setIsConfirmDialogOpen(false)} disabled={isSubmitting}>Cancelar</Button>
                 <Button 
                     onClick={handleGenerateSettlement} 
-                    disabled={isSubmitting || (isAdjusted && (!settlementNotes.trim() || !confirmedManualAjust))}
+                    disabled={isSubmitting || (Boolean(isAdjusted) && (!settlementNotes.trim() || !confirmedManualAjust))}
                     className="bg-primary hover:bg-primary/90 min-w-[180px]"
                 >
                     {isSubmitting ? (

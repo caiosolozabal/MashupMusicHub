@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 const loadDj = cache(async (slug: string) => {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(slug)) return undefined;
-  const snapshot = await getDocFromServer(doc(db, 'publicDjs', slug));
+  const snapshot = await getDocFromServer(doc(db, 'showcase_djs', slug));
   return resolveDj(slug, snapshot.data());
 });
 

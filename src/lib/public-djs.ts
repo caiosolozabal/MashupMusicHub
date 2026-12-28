@@ -70,8 +70,13 @@ export const PUBLIC_DJS: PublicDj[] = [
   }
 ];
 
-export function resolveDj(slug: string, record?: Partial<PublicDj> & { archived?: boolean }) {
+export function resolveDj(slug: string, record?: Partial<PublicDj> & { archived?: boolean }): PublicDj | undefined {
   if (record?.archived) return undefined;
-  if (!record) return PUBLIC_DJS.find(dj => dj.slug === slug);
-  return { ...record, slug } as PublicDj;
+  if (!record) return undefined;
+  return {
+    slug, nome: record.nome ?? slug, estilos: record.estilos ?? [],
+    fotoUrl: record.fotoUrl ?? '', focusX: record.focusX ?? 50, focusY: record.focusY ?? 50,
+    instagramHandle: record.instagramHandle ?? '', presskitUrl: record.presskitUrl ?? '',
+    resumoBooking: record.resumoBooking ?? '', bioLonga: record.bioLonga ?? '',
+  } satisfies PublicDj;
 }

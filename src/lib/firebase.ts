@@ -1,5 +1,5 @@
 
-import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
+import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth } from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
@@ -14,7 +14,7 @@ const firebaseConfig = {
 };
 
 // Inicialização Singleton para garantir que o Firebase seja inicializado apenas uma vez.
-const app: FirebaseApp = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+const app: FirebaseApp = getApps().find(candidate => candidate.name === '[DEFAULT]') ?? initializeApp(firebaseConfig);
 
 const auth: Auth = getAuth(app);
 const db: Firestore = getFirestore(app);

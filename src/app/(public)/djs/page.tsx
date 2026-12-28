@@ -7,7 +7,7 @@ import DjEditor from '@/components/public/DjEditor';
 import { useContext, useRef, useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, getDocsFromServer } from 'firebase/firestore';
-import { PUBLIC_DJS, resolveDj, type PublicDj } from '@/lib/public-djs';
+import { resolveDj, type PublicDj } from '@/lib/public-djs';
 import { RENTAL_PACKAGES } from '@/lib/public-rental-packages';
 import { PackageCard } from '@/components/public/PackageCard';
 import { cn } from '@/lib/utils';
@@ -58,12 +58,12 @@ export default function DjsGridPage() {
   useEffect(()=>{
     let cancelled = false;
     setFailed(false);
-    getDocsFromServer(collection(db, 'publicDjs')).then(snapshot => {
+    getDocsFromServer(collection(db, 'showcase_djs')).then(snapshot => {
       if (cancelled) return;
-      const records = new Map(snapshot.docs.map(d => [d.id, d.data()]));
-      const slugs = new Set([...PUBLIC_DJS.map(d => d.slug), ...records.keys()]);
-      setPublicDjs(Array.from(slugs, slug => resolveDj(slug, records.get(slug)))
-        .filter((dj): dj is PublicDj => !!dj));
+      setPublicDjs(snapshot.docs
+        .map(item => resolveDj(item.id, item.data()))
+        .filter((dj): dj is PublicDj => !!dj)
+        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
   },[revision]);

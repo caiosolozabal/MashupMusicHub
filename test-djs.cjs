@@ -23,7 +23,7 @@ async function test() {
   await setDoc(doc(dj,'users/dj'),{role:'dj'});
   const denied = {code:'permission-denied'};
   await assert.rejects(setDoc(doc(dj,'users/dj'),{role:'admin'}),denied);
-  const path = 'publicDjs/sample';
+  const path = 'showcase_djs/sample';
   const profile = {slug:'sample',nome:'Sample',estilos:['Pop'],fotoUrl:'',instagramHandle:'',presskitUrl:'',resumoBooking:'Resumo',bioLonga:'Bio'};
   await assert.rejects(setDoc(doc(dj,path),profile),denied);
   await setDoc(doc(staff,path),profile);

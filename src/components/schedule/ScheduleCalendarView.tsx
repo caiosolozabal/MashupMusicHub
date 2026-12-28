@@ -123,9 +123,7 @@ export default function ScheduleCalendarView({ events, allDjs }: ScheduleCalenda
             components={{
               DayContent: DayContent,
             }}
-            modifiers={{
-                today: today || undefined,
-            }}
+            modifiers={today ? { today } : {}}
             modifiersClassNames={{
                 today: 'ring-2 ring-primary ring-inset rounded-md', 
             }}

@@ -111,7 +111,7 @@ service cloud.firestore {
       allow read, list, create, update, delete: if isAdmin() || isPartner();
     }
 
-    match /publicDjs/{slug} {
+    match /showcase_djs/{slug} {
       allow read: if true;
       allow create, update: if (isAdmin() || isPartner()) &&
         slug.matches('[a-zA-Z0-9_-]{1,128}') &&

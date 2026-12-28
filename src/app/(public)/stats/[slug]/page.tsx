@@ -46,6 +46,11 @@ function StatsContent() {
         }
 
         const slugData = slugSnap.data() as UrlSlug;
+        if (!slugData.listId) {
+          setError('Este endereço não corresponde a uma lista.');
+          setIsLoading(false);
+          return;
+        }
         
         // 2. Buscar Evento e Lista
         const [eventSnap, listSnap] = await Promise.all([

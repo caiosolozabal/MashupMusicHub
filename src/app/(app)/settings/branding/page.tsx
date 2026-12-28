@@ -56,7 +56,12 @@ export default function BrandingPage() {
         const docSnap = await getDoc(configDocRef);
         if (docSnap.exists()) {
           const config = docSnap.data() as AppConfig;
-          form.reset(config);
+          form.reset({
+            companyName: config.companyName ?? '',
+            pixKey: config.pixKey ?? '',
+            rentalTerms: config.rentalTerms ?? '',
+            logoUrl: config.logoUrl ?? null,
+          });
           if (config.logoUrl) {
             setLogoPreview(config.logoUrl);
           }

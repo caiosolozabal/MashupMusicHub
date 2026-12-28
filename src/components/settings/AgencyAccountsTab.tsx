@@ -145,7 +145,7 @@ export default function AgencyAccountsTab() {
                   <TableCell>{account.bankName}</TableCell>
                   <TableCell className="capitalize">{account.accountType}</TableCell>
                   <TableCell>{account.pixKey || 'N/A'}</TableCell>
-                  <TableCell className="max-w-xs truncate" title={account.notes}>{account.notes || 'N/A'}</TableCell>
+                  <TableCell className="max-w-xs truncate" title={account.notes ?? undefined}>{account.notes || 'N/A'}</TableCell>
                   <TableCell className="text-right space-x-1">
                     <Button variant="outline" size="icon" aria-label="Editar Conta" onClick={() => handleOpenFormDialog(account)}>
                       <Edit className="h-4 w-4" />

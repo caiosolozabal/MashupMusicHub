@@ -31,6 +31,9 @@ function SuccessContent() {
         if (!slugSnap.exists()) return;
         
         const slugData = slugSnap.data() as UrlSlug;
+        if (!slugData.listId) {
+          return;
+        }
         const [eventSnap, listSnap, subSnap] = await Promise.all([
           getDoc(doc(db, 'guest_events', slugData.eventId)),
           getDoc(doc(db, 'guest_events', slugData.eventId, 'lists', slugData.listId)),

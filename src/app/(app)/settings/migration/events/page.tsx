@@ -308,7 +308,7 @@ const OldEventsPage: NextPage = () => {
                         <div className="flex items-center gap-2">
                             {event.tipo_servico === 'locacao_equipamento' ? <Truck className="h-4 w-4 text-muted-foreground" /> : <Disc className="h-4 w-4 text-muted-foreground" />}
                             <span>{event.nome_evento}</span>
-                            {event.settlementId && <LinkIcon className="h-4 w-4 text-primary" title={`Este evento pertence a um fechamento`} />}
+                            {event.settlementId && <span title="Este evento pertence a um fechamento"><LinkIcon className="h-4 w-4 text-primary" /></span>}
                         </div>
                       </TableCell>
                       <TableCell>{event.local}</TableCell>
