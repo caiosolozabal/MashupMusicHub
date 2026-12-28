@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { AuthContext } from '@/context/AuthContext';
 import DjEditor from '@/components/public/DjEditor';
-import { useContext, useState, useEffect, useMemo } from 'react';
+import { useContext, useRef, useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, getDocsFromServer } from 'firebase/firestore';
 import { PUBLIC_DJS, resolveDj, type PublicDj } from '@/lib/public-djs';
@@ -44,6 +44,15 @@ export default function DjsGridPage() {
   const manage = !loading && user && (role === 'admin' || role === 'partner');
   const [editor, setEditor] = useState<PublicDj | null>();
   const [publicDjs,setPublicDjs] = useState<PublicDj[]>([]);
+  const savedSlug = useRef('');
+  useEffect(() => {
+    if (!savedSlug.current) return;
+    document.getElementById('dj-' + savedSlug.current)?.scrollIntoView({
+      block: 'nearest', inline: 'center',
+    });
+    savedSlug.current = '';
+  }, [publicDjs]);
+
   const [failed,setFailed] = useState(false);
   const [revision,refresh] = useState(0);
   useEffect(()=>{
@@ -118,6 +127,7 @@ export default function DjsGridPage() {
       {manage && <button type="button" onClick={()=>setEditor(null)} className="mb-4 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 font-bold text-black"><Plus size={18}/>Adicionar DJ</button>}
       {manage && editor !== undefined && <DjEditor dj={editor} onClose={()=>setEditor(undefined)} onSaved={slug=>{
         setEditor(undefined);
+        savedSlug.current = slug;
         setActiveSlug(slug);
         setSelectedStyle('Todos');
         refresh(n=>n+1);
@@ -135,6 +145,7 @@ export default function DjsGridPage() {
             const selected = active === dj;
             return (
               <article
+                id={'dj-' + dj.slug}
                 key={dj.slug}
                 onMouseEnter={() => setActiveSlug(dj.slug)}
                 className={cn(
