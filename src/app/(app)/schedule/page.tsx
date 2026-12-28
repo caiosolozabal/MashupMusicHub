@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { CalendarDays, List, Loader2, PlusCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { collection, query, where, getDocs, orderBy, addDoc, doc, updateDoc, deleteDoc, Timestamp, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, orderBy, addDoc, doc, updateDoc, runTransaction, deleteDoc, Timestamp, serverTimestamp } from 'firebase/firestore';
 import type { Event, UserDetails } from '@/lib/types';
 import { useAuth } from '@/hooks/useAuth';
 import ScheduleCalendarView from '@/components/schedule/ScheduleCalendarView';
@@ -168,6 +168,44 @@ function ScheduleContent() {
     }
   };
 
+  const handlePaymentSubmit = async (
+    payment: Pick<EventFormValues, 'status_pagamento' | 'conta_que_recebeu'>
+  ) => {
+    if (!selectedEvent?.id || !user || userDetails?.role !== 'dj' || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const ref = doc(db, 'events', selectedEvent.id);
+      await runTransaction(db, async transaction => {
+        const current = (await transaction.get(ref)).data();
+        if (!current || current.dj_id !== user.uid || current.settlementId ||
+            current.status_pagamento === 'cancelado' ||
+            current.status_pagamento !== selectedEvent.status_pagamento ||
+            current.conta_que_recebeu !== selectedEvent.conta_que_recebeu) {
+          throw new Error('payment-conflict');
+        }
+        transaction.update(ref, {
+          status_pagamento: payment.status_pagamento,
+          conta_que_recebeu: payment.conta_que_recebeu,
+          updated_at: serverTimestamp(),
+        });
+      });
+      setIsFormOpen(false);
+      toast({ title: 'Pagamento atualizado' });
+      await fetchAllData();
+    } catch (error) {
+      const conflict = error instanceof Error && error.message === 'payment-conflict';
+      toast({
+        variant: 'destructive',
+        title: 'Pagamento não atualizado',
+        description: conflict
+          ? 'Evento alterado, cancelado ou vinculado a um fechamento. Atualize a agenda e confira com a agência.'
+          : 'Verifique a conexão e tente novamente. Se persistir, avise a agência.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleFormSubmit = async (values: EventFormValues) => {
     setIsSubmitting(true);
     try {
@@ -278,7 +316,7 @@ function ScheduleContent() {
               Este evento está <strong>Encerrado</strong> operacionalmente e financeiramente. Edições estão desabilitadas para preservar o histórico.
             </div>
           ) : (
-            <EventForm event={selectedEvent} onSubmit={handleFormSubmit} onCancel={() => setIsFormOpen(false)} isLoading={isSubmitting} />
+            <EventForm event={selectedEvent} onSubmit={handleFormSubmit} onPaymentSubmit={handlePaymentSubmit} onCancel={() => setIsFormOpen(false)} isLoading={isSubmitting} />
           )}
         </DialogContent>
       </Dialog>
