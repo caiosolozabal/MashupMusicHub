@@ -14,7 +14,7 @@ export function PackageCard({ pkg }: { pkg: RentalPackage }) {
     <div className="group flex flex-col h-full bg-card/30 rounded-3xl border border-white/5 overflow-hidden transition-all duration-500 hover:border-primary/30 hover:shadow-[0_0_40px_rgba(132,255,30,0.1)]">
       {/* Imagem do Pacote */}
       <div className="relative aspect-[4/3] overflow-hidden">
-        {!imageError ? (
+        {pkg.images[0] && !imageError ? (
           <Image
             src={pkg.images[0]}
             alt={pkg.title}

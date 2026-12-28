@@ -1,5 +1,6 @@
 'use client';
 
+import { ProofDownload } from './ProofDownload';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, Controller } from 'react-hook-form';
 import * as z from 'zod';
@@ -25,7 +26,7 @@ import { Timestamp, doc, updateDoc, arrayUnion, serverTimestamp, collection, que
 import { Separator } from '@/components/ui/separator';
 import { useState, useEffect, useMemo } from 'react';
 import { db, storage } from '@/lib/firebase';
-import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref as storageRef, uploadBytesResumable } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import { v4 as uuidv4 } from 'uuid';
 import { useAuth } from '@/hooks/useAuth';
@@ -165,12 +166,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
     defaultValues, 
   });
 
-  useEffect(() => {
-    form.reset(defaultValues);
-    if (!canUserCreateRental) {
-      form.setValue('tipo_servico', 'servico_dj');
-    }
-  }, [defaultValues, form, canUserCreateRental]);
+  // The agenda keys the form by event ID. A proof refresh must not reset unsaved fields.
 
   useEffect(() => {
       const handleSearch = async () => {
@@ -218,14 +214,14 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
     Object.keys(dirtyFields).every(key => key === 'status_pagamento' || key === 'conta_que_recebeu');
 
   const handleSubmit = async (values: EventFormValues) => {
-    if (values.linkedEventId && event?.id &&
+    if (isUserAdminOrPartner && values.linkedEventId && event?.id &&
         (values.linkedEventId !== event.linkedEventId || values.nome_evento !== event.nome_evento)) {
         const otherEventRef = doc(db, 'events', values.linkedEventId);
         await updateDoc(otherEventRef, {
             linkedEventId: event.id,
             linkedEventName: values.nome_evento
         });
-    } else if (!values.linkedEventId && event?.linkedEventId) {
+    } else if (isUserAdminOrPartner && !values.linkedEventId && event?.linkedEventId) {
         const otherEventRef = doc(db, 'events', event.linkedEventId);
         const otherEventSnap = await getDoc(otherEventRef);
         if(otherEventSnap.exists() && otherEventSnap.data().linkedEventId === event.id) {
@@ -255,15 +251,19 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
   };
 
  const handleProofUpload = async () => {
-    if (!selectedProofFile || !event?.id || !storage || !db) {
+    if (!user || !selectedProofFile || !event?.id || !storage || !db) {
       toast({ variant: 'destructive', title: 'Erro', description: 'Salve o evento primeiro.' });
       return;
     }
 
+    if (!selectedProofFile.size || selectedProofFile.size > 10485760 ||
+        !['application/pdf','image/png','image/webp','image/jpeg'].includes(selectedProofFile.type)) {
+      toast({ variant: 'destructive', title: 'Escolha um PDF, JPG, PNG ou WebP de até 10 MB.' });
+      return;
+    }
     setIsUploadingProof(true);
     const proofId = uuidv4();
-    const fileName = `${proofId}-${selectedProofFile.name}`;
-    const filePath = `events/${event.id}/payment_proofs/${fileName}`;
+    const filePath = `events/${event.id}/payment_proofs/${user.uid}/${proofId}`;
     const fileSRef = storageRef(storage, filePath);
 
     try {
@@ -276,11 +276,12 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
         },
         async () => { 
           try {
-            const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+
             const newProofData: EventFile = {
               id: proofId,
               name: selectedProofFile.name,
-              url: downloadURL,
+              url: '',
+              storagePath: filePath,
               type: 'dj_receipt', 
               uploadedAt: new Date(), 
             };
@@ -292,7 +293,9 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
             });
             
             toast({ title: 'Comprovante Enviado!' });
-            setSelectedProofFile(null); 
+            setSelectedProofFile(null);
+            const input = document.getElementById('payment-proof-upload');
+            if (input instanceof HTMLInputElement) input.value = '';
             
             if (onSuccessfulProofUpload) {
               const updatedEventWithNewProof: Event = {
@@ -318,8 +321,13 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
   return (
     <Form {...form}>
       <form onSubmit={async e => {
-        if (isLoading) {
+        if (isLoading || isUploadingProof) {
           e.preventDefault();
+          return;
+        }
+        if (!isUserAdminOrPartner && !paymentOnly && (dirtyFields.status_pagamento || dirtyFields.conta_que_recebeu)) {
+          e.preventDefault();
+          toast({ variant: 'destructive', title: 'Salve o pagamento separadamente dos dados do evento.' });
           return;
         }
         if (paymentOnly && onPaymentSubmit && form.getValues('status_pagamento') !== 'cancelado') {
@@ -368,7 +376,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Tipo de Serviço</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value}>
+                <Select disabled={!isUserAdminOrPartner && !!event} onValueChange={field.onChange} value={field.value}>
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione o tipo de serviço" />
@@ -504,7 +512,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
         
         <Separator />
 
-         <div>
+         {isUserAdminOrPartner && <div>
           <h3 className="text-lg font-medium mb-4">Vincular Evento</h3>
            <Controller
               name="linkedEventId"
@@ -562,7 +570,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
                 </FormItem>
               )}
             />
-        </div>
+        </div>}
 
 
         <Separator />
@@ -575,7 +583,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
               <FormItem>
                 <FormLabel>Valor Total (R$)</FormLabel>
                 <FormControl>
-                  <Input type="number" step="0.01" placeholder="Ex: 1500.00" {...field} />
+                  <Input readOnly={!isUserAdminOrPartner && !!event} type="number" step="0.01" placeholder="Ex: 1500.00" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -588,7 +596,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
               <FormItem>
                 <FormLabel>Valor do Sinal (R$)</FormLabel>
                 <FormControl>
-                  <Input type="number" step="0.01" placeholder="Ex: 500.00" {...field} />
+                  <Input readOnly={!isUserAdminOrPartner} type="number" step="0.01" placeholder="Ex: 500.00" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -601,7 +609,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
               <FormItem>
                 <FormLabel>Custos Logísticos (R$)</FormLabel>
                 <FormControl>
-                  <Input type="number" step="0.01" placeholder="Ex: 100.00" {...field} />
+                  <Input readOnly={!isUserAdminOrPartner} type="number" step="0.01" placeholder="Ex: 100.00" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -615,8 +623,11 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
             name="conta_que_recebeu"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Valores recebidos por:</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value}>
+                <FormLabel>Valores recebidos por</FormLabel>
+                {!isUserAdminOrPartner && !event && (
+                  <p className="text-xs text-muted-foreground">Salve o evento e abra a edição para registrar o recebimento.</p>
+                )}
+                <Select disabled={!isUserAdminOrPartner && (!event || !!event.settlementId || event.status_pagamento === 'cancelado')} onValueChange={field.onChange} value={field.value}>
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione..." />
@@ -624,7 +635,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
                   </FormControl>
                   <SelectContent>
                     <SelectItem value="agencia">Agência</SelectItem>
-                    <SelectItem value="dj">Prestador</SelectItem>
+                    <SelectItem value="dj">DJ / Prestador</SelectItem>
                   </SelectContent>
                 </Select>
                 <FormMessage />
@@ -637,7 +648,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Status Financeiro (Cliente)</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value}>
+                <Select disabled={!isUserAdminOrPartner && (!event || !!event.settlementId || event.status_pagamento === 'cancelado')} onValueChange={field.onChange} value={field.value}>
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione..." />
@@ -648,7 +659,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
                     <SelectItem value="parcial">Parcial</SelectItem>
                     <SelectItem value="pago">Pago</SelectItem>
                     <SelectItem value="vencido">Vencido</SelectItem>
-                    <SelectItem value="cancelado">Cancelado</SelectItem>
+                    {isUserAdminOrPartner && <SelectItem value="cancelado">Cancelado</SelectItem>}
                   </SelectContent>
                 </Select>
                 <FormMessage />
@@ -720,9 +731,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
                 <li key={proof.id || index} className="flex items-center justify-between p-2 border rounded-md">
                   <div className="flex items-center space-x-2">
                     <FileText className="h-5 w-5 text-muted-foreground" />
-                    <a href={proof.url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline">
-                      {proof.name}
-                    </a>
+                    <ProofDownload proof={proof} />
                   </div>
                 </li>
               ))}
@@ -736,7 +745,7 @@ export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, 
                   type="file" 
                   className="flex-grow" 
                   onChange={handleFileSelect}
-                  accept="image/*,application/pdf"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
                   disabled={isUploadingProof || !event?.id}
                 /> 
               </FormControl>

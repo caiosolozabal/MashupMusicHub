@@ -32,7 +32,7 @@ export default function ScheduleListView({
   const canEditDelete = (event: Event, state: string) => {
     if (state === 'closed') return false;
     if (userDetails?.role === 'admin' || userDetails?.role === 'partner') return true;
-    return user?.uid === event.dj_id;
+    return userDetails?.role === 'dj' && !event.settlementId && user?.uid === event.dj_id;
   };
   
   return (
@@ -128,7 +128,7 @@ export default function ScheduleListView({
                   {canEditDelete(event, state) ? (
                     <>
                       <Button variant="outline" size="icon" className="h-7 w-7 sm:h-8 sm:w-8" onClick={() => onEdit(event)}><Edit className="h-3.5 w-3.5" /></Button>
-                      <Button variant="destructive" size="icon" className="h-7 w-7 sm:h-8 sm:w-8" onClick={() => onDelete(event)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      {(userDetails?.role === 'admin' || userDetails?.role === 'partner') && <Button variant="destructive" size="icon" className="h-7 w-7 sm:h-8 sm:w-8" onClick={() => onDelete(event)}><Trash2 className="h-3.5 w-3.5" /></Button>}
                     </>
                   ) : isClosed && (
                     <Button variant="ghost" size="icon" className="h-7 w-7 sm:h-8 sm:w-8 cursor-not-allowed" disabled><Lock className="h-3.5 w-3.5" /></Button>

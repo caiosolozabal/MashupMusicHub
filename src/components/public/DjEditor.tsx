@@ -66,7 +66,7 @@ export default function DjEditor({ dj, onClose, onSaved }: Props) {
         if (!dj && current) throw Error('Este endereço já está em uso.');
         if (dj && !current) throw Error('Este DJ já foi excluído.');
         if (remove) {
-          transaction.set(destination, { archived: true });
+          transaction.update(destination, { archived: true, updatedAt: serverTimestamp() });
         } else {
           transaction.set(destination, { ...profile, archived: false, updatedAt: serverTimestamp() }, { merge: true });
         }

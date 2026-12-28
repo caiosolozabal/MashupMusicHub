@@ -8,7 +8,7 @@ import { useContext, useRef, useState, useEffect, useMemo } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, getDocsFromServer } from 'firebase/firestore';
 import { resolveDj, type PublicDj } from '@/lib/public-djs';
-import { RENTAL_PACKAGES } from '@/lib/public-rental-packages';
+import { useExperiencePackage } from '@/hooks/useExperiencePackage';
 import { PackageCard } from '@/components/public/PackageCard';
 import { cn } from '@/lib/utils';
 import { Pencil, Plus, ArrowUpRight, Star } from 'lucide-react';
@@ -39,6 +39,7 @@ function DjImage({ dj }: { dj: PublicDj }) {
 }
 
 export default function DjsGridPage() {
+  const audioPackage = useExperiencePackage('audio-experience');
   const [isMounted, setIsMounted] = useState(false);
   const { user, role, loading } = useContext(AuthContext);
   const manage = !loading && user && (role === 'admin' || role === 'partner');
@@ -193,7 +194,7 @@ export default function DjsGridPage() {
       </section>
       {(selectedStyle === 'Todos' || selectedStyle === 'Open Format') && (
         <div className="mt-10 max-w-sm">
-          <PackageCard pkg={RENTAL_PACKAGES[2]} />
+          <PackageCard pkg={{ ...audioPackage, images: [audioPackage.fotoUrl] }} />
         </div>
       )}
     </div>

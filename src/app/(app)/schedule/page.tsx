@@ -211,9 +211,21 @@ function ScheduleContent() {
     try {
       const data = { ...values, data_evento: Timestamp.fromDate(values.data_evento), updated_at: serverTimestamp() };
       if (selectedEvent?.id) {
-        await updateDoc(doc(db, 'events', selectedEvent.id), data);
+        await updateDoc(doc(db, 'events', selectedEvent.id), isStaff ? data : {
+          nome_evento: data.nome_evento, local: data.local, data_evento: data.data_evento,
+          horario_inicio: data.horario_inicio ?? null, horario_fim: data.horario_fim ?? null,
+          contratante_nome: data.contratante_nome, contratante_contato: data.contratante_contato ?? null,
+          notes: data.notes ?? '', updated_at: data.updated_at,
+        });
       } else {
-        await addDoc(collection(db, 'events'), { ...data, dj_id: userDetails?.role === 'dj' ? user!.uid : values.dj_id, created_at: serverTimestamp() });
+        await addDoc(collection(db, 'events'), {
+          ...data, created_at: serverTimestamp(),
+          ...(!isStaff && {
+            dj_id: user!.uid, dj_nome: userDetails!.displayName, valor_sinal: 0,
+            conta_que_recebeu: 'agencia', status_pagamento: 'pendente', dj_costs: 0,
+            costs_list: [], linkedEventId: null, linkedEventName: null,
+          }),
+        });
       }
       setIsFormOpen(false);
       fetchAllData();
@@ -316,7 +328,10 @@ function ScheduleContent() {
               Este evento está <strong>Encerrado</strong> operacionalmente e financeiramente. Edições estão desabilitadas para preservar o histórico.
             </div>
           ) : (
-            <EventForm event={selectedEvent} onSubmit={handleFormSubmit} onPaymentSubmit={handlePaymentSubmit} onCancel={() => setIsFormOpen(false)} isLoading={isSubmitting} />
+            <EventForm key={selectedEvent?.id ?? "new"} event={selectedEvent} onSubmit={handleFormSubmit} onPaymentSubmit={handlePaymentSubmit} onSuccessfulProofUpload={updated => {
+              setSelectedEvent(updated);
+              setEvents(previous => previous.map(item => item.id === updated.id ? updated : item));
+            }} onCancel={() => setIsFormOpen(false)} isLoading={isSubmitting} />
           )}
         </DialogContent>
       </Dialog>

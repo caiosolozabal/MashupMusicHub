@@ -106,7 +106,19 @@ export interface AgencyAccount {
   updatedAt?: any;
 }
 
+export interface ExperiencePackage {
+  slug: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  highlights: string[];
+  includes: string[];
+  fotoUrl: string;
+  updatedAt?: Timestamp;
+}
+
 export interface EventFile {
+  storagePath?: string;
   id: string;
   name: string;
   url: string;

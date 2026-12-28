@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { RENTAL_PACKAGES } from '@/lib/public-rental-packages';
+import { useExperiencePackage } from '@/hooks/useExperiencePackage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowLeft, MessageCircle, Sparkles, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState, Suspense } from 'react';
+import { Suspense } from 'react';
 
 const orcamentoSchema = z.object({
   nome: z.string().min(3, 'Por favor, informe seu nome.'),
@@ -35,7 +35,7 @@ type OrcamentoValues = z.infer<typeof orcamentoSchema>;
 function OrcamentoForm() {
   const searchParams = useSearchParams();
   const estruturaSlug = searchParams.get('estrutura');
-  const [estrutura, setEstrutura] = useState(RENTAL_PACKAGES[0]);
+  const estrutura = useExperiencePackage(estruturaSlug ?? 'social');
 
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<OrcamentoValues>({
     resolver: zodResolver(orcamentoSchema),
@@ -46,12 +46,7 @@ function OrcamentoForm() {
     }
   });
 
-  useEffect(() => {
-    if (estruturaSlug) {
-      const found = RENTAL_PACKAGES.find(p => p.slug === estruturaSlug);
-      if (found) setEstrutura(found);
-    }
-  }, [estruturaSlug]);
+
 
   const onSubmit = (data: OrcamentoValues) => {
     const mensagem = `Assunto: Orçamento — Estrutura Mashup (${estrutura.title})

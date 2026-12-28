@@ -1,6 +1,7 @@
 
 'use client';
 
+import { ProofDownload } from './ProofDownload';
 import type { Event } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, badgeVariants } from '@/components/ui/badge';
@@ -136,9 +137,7 @@ export default function EventView({ event, onViewEvent, onDuplicateEvent }: Even
               {event.payment_proofs.map((proof, index) => (
                 <li key={proof.id || index} className="flex items-center space-x-2 p-2 bg-secondary/30 rounded-lg border border-white/5">
                   <FileText className="h-4 w-4 text-primary" />
-                  <a href={proof.url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold hover:underline truncate flex-1">
-                    {proof.name}
-                  </a>
+                  <ProofDownload proof={proof} />
                   <span className="text-[9px] text-muted-foreground uppercase font-black">
                     {format(proof.uploadedAt instanceof Timestamp ? proof.uploadedAt.toDate() : new Date(proof.uploadedAt), 'dd/MM')}
                   </span>

@@ -1,53 +1,57 @@
+
 rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
     
-    // Auxiliares básicos
-    function isSignedIn() {
-      return request.auth != null;
-    }
-    
-    // Verifica se o usuário tem perfil no Firestore e se é admin ou partner
-    // Nota: Usamos (default) para o banco de dados padrão
-    function isStaff() {
-      return isSignedIn() && 
-        (firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'partner');
-    }
-
-    // Regras para Mídias de Eventos (Landing Pages)
-    match /events/{eventId}/assets/{allPaths=**} {
-      // Qualquer um pode ver as capas e backgrounds das festas
+    // Regras para Vitrine de DJs - Imagens de Perfil
+    match /showcase/djs/{djSlug}/{fileName} {
       allow read: if true;
-      // Apenas equipe interna pode subir ou alterar mídias
-      allow write: if isStaff();
+      allow write: if request.auth != null
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size < 10 * 1024 * 1024;
     }
 
-    // Regras para Comprovantes de Pagamento (Privado)
-    match /events/{eventId}/payment_proofs/{allPaths=**} {
-      allow read, write: if isSignedIn();
+    // Regras para Vitrine de Equipamentos - Imagens dos Planos
+    match /showcase/packages/{packageSlug}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size < 10 * 1024 * 1024;
     }
 
-    // Regras para Branding (Logo da Agência)
+    // Comprovantes de eventos e arquivos operacionais
+    match /events/{eventId} {
+      function role() {
+        return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role;
+      }
+      function staff() { return request.auth != null && role() in ['admin','partner']; }
+      function eventData() {
+        return firestore.get(/databases/(default)/documents/events/$(eventId)).data;
+      }
+      function owner() { return request.auth != null && role() == 'dj' && eventData().dj_id == request.auth.uid; }
+      match /assets/{file} { allow read, write: if request.auth != null; }
+      match /payment_proofs/{file} {
+        allow get: if staff() || owner();
+        allow delete: if staff();
+      }
+      match /payment_proofs/{uid}/{file} {
+        allow get: if staff() || owner();
+        allow delete: if staff();
+        allow create: if resource == null && request.auth != null && uid == request.auth.uid &&
+          file.matches('[0-9a-f-]{36}') && request.resource.size > 0 && request.resource.size <= 10485760 &&
+          request.resource.contentType.matches('(image/(jpeg|png|webp)|application/pdf)') &&
+          (staff() || (owner() && eventData().get('settlementId',null) == null));
+      }
+    }
+
+    // Regras para Branding/Logo
     match /branding/{allPaths=**} {
       allow read: if true;
-      allow write: if isStaff();
+      allow write: if request.auth != null;
     }
 
-    // Regras para Catálogo de Locação
-    match /rental_items/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isStaff();
-    }
-    
-    match /showcase/djs/{slug}/{photo} {
-      allow read: if true;
-      allow create: if isStaff() && request.resource.size <= 5242880 &&
-        request.resource.contentType.matches('image/(jpeg|png|webp)');
-    }
-
-    // Bloqueio padrão para qualquer outro caminho
+    // Bloqueio padrão de segurança
     match /{allPaths=**} {
       allow read, write: if false;
     }

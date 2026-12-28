@@ -8,130 +8,191 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Função robusta para verificar papéis administrativos
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function isAdmin() {
-      return isSignedIn() && getUserData().role == 'admin';
+    function isStaff() {
+      return isSignedIn() && getUserData().role in ['admin', 'partner'];
     }
 
-    function isPartner() {
-      return isSignedIn() && getUserData().role == 'partner';
-    }
-
-    function isDj() {
-      return isSignedIn() && getUserData().role == 'dj';
-    }
-
-    // Regras de Usuários - Permite listagem para usuários logados para possibilitar seleção de destinatários
+    // Regras de Usuários
     match /users/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isPartner());
-      allow create: if isAdmin() || isPartner() ||
-        (isSignedIn() && request.auth.uid == userId && request.resource.data.role == 'dj');
-      allow update: if isAdmin() || isPartner() ||
-        (isSignedIn() && request.auth.uid == userId &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
+      allow read: if isSignedIn() && (request.auth.uid == userId || isStaff());
+      function managesOther() {
+        return request.auth.uid != userId && isStaff();
+      }
+      allow create: if isSignedIn() && (
+        (request.auth.uid == userId && request.resource.data.role == 'dj'
+          && request.resource.data.keys().hasOnly(['role','professionalType','dj_percentual','rental_percentual','pode_locar','email','displayName','dj_color','createdAt','updatedAt'])
+          && request.resource.data.professionalType == 'DJ'
+          && request.resource.data.dj_percentual == 0.7 && request.resource.data.rental_percentual == 0.2
+          && request.resource.data.pode_locar == false) ||
+        (managesOther() && (request.resource.data.role != 'admin' || getUserData().role == 'admin'))
+      );
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','updatedAt'])) ||
+        (isStaff() &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])) ||
+        (managesOther() && (getUserData().role == 'admin' ||
+          (resource.data.role != 'admin' && request.resource.data.role != 'admin')))
+      );
       allow list: if isSignedIn();
     }
     
     match /agency_accounts/{accountId} {
-       allow read, list, create, update, delete: if isAdmin() || isPartner();
+       allow read, list, create, update, delete: if isStaff();
     }
 
     match /events/{eventId} {
-      allow list: if isAdmin() || isPartner() || (isDj() && request.query.limit <= 500 && (request.query.filters.dj_id == request.auth.uid || request.query.filters.size() == 0));
-      allow read: if isSignedIn();
-      allow create, update: if isAdmin() || isPartner() || (isDj() && request.resource.data.dj_id == request.auth.uid);
-      allow delete: if isAdmin() || isPartner() || (isDj() && resource.data.dj_id == request.auth.uid);
+      function dj() { return isSignedIn() && getUserData().role == 'dj'; }
+      function owns() { return dj() && resource.data.dj_id == request.auth.uid; }
+      function operational() {
+        return ['nome_evento','local','data_evento','horario_inicio','horario_fim','dj_start_time','dj_end_time','contratante_nome','contratante_contato','notes','updated_at'];
+      }
+      function validFields(d) {
+        return d.data_evento is timestamp && d.nome_evento is string && d.local is string &&
+          d.contratante_nome is string && d.updated_at == request.time &&
+          (d.get('notes',null) == null || d.notes is string) &&
+          (d.get('contratante_contato',null) == null || d.contratante_contato is string) &&
+          (d.get('horario_inicio',null) == null || d.horario_inicio is string) &&
+          (d.get('horario_fim',null) == null || d.horario_fim is string) &&
+          (d.get('dj_start_time',null) == null || d.dj_start_time is string) &&
+          (d.get('dj_end_time',null) == null || d.dj_end_time is string);
+      }
+      function newEvent(d) {
+        return d.dj_id == request.auth.uid && validFields(d) &&
+          d.keys().hasOnly(operational().concat(['dj_id','dj_nome','created_at','tipo_servico','valor_total','valor_sinal','conta_que_recebeu','status_pagamento','dj_costs','costs_list','linkedEventId','linkedEventName'])) &&
+          d.dj_nome == getUserData().displayName && d.created_at == request.time &&
+          (d.tipo_servico == 'servico_dj' || (d.tipo_servico == 'locacao_equipamento' && getUserData().pode_locar)) &&
+          d.valor_total is number && d.valor_total > 0 && d.valor_total < 1000000000 &&
+          d.valor_sinal == 0 && d.conta_que_recebeu == 'agencia' && d.status_pagamento == 'pendente' &&
+          d.dj_costs == 0 && d.costs_list == [] && d.get('linkedEventId',null) == null && d.get('linkedEventName',null) == null;
+      }
+      function validProof(p) {
+        return p.keys().hasOnly(['id','name','url','storagePath','type','uploadedAt']) &&
+          p.id.matches('[0-9a-f-]{36}') && p.name is string && p.name.size() > 0 &&
+          p.url == '' && p.type == 'dj_receipt' && p.uploadedAt is timestamp &&
+          p.storagePath == 'events/'+eventId+'/payment_proofs/'+request.auth.uid+'/'+p.id;
+      }
+      function appendOnly(d) {
+        let old = resource.data.get('payment_proofs',null) == null ? [] : resource.data.payment_proofs;
+        let files = d.payment_proofs;
+        return files is list && files.size() == old.size()+1 && d.updated_at == request.time &&
+          (old.size() == 0 || files[0:old.size()] == old) && validProof(files[old.size()]);
+      }
+      // Only the owner of an unsettled event can use this DJ payment branch.
+      function paymentEdit(d, changed) {
+        return changed.hasOnly(['status_pagamento','conta_que_recebeu','updated_at']) &&
+          changed.hasAny(['status_pagamento','conta_que_recebeu']) &&
+          resource.data.get('status_pagamento', null) != 'cancelado' &&
+          d.updated_at == request.time &&
+          d.status_pagamento in ['pendente','parcial','pago','vencido'] &&
+          d.conta_que_recebeu in ['agencia','dj'];
+      }
+      function safeEdit(d) {
+        let changed = d.diff(resource.data).affectedKeys();
+        return paymentEdit(d, changed) || (changed.hasOnly(operational()) && validFields(d)) ||
+          (changed.hasOnly(['payment_proofs','updated_at']) && appendOnly(d));
+      }
+      allow read: if isStaff() || owns();
+      allow create: if isStaff() || (dj() && newEvent(request.resource.data));
+      allow update: if isStaff() || (owns() && resource.data.get('settlementId',null) == null && safeEdit(request.resource.data));
+      allow delete: if isStaff();
     }
-    
+
     match /settlements/{settlementId} {
-        allow read, list: if isAdmin() || isPartner() || (isDj() && resource.data.djId == request.auth.uid);
-        allow create, update, delete: if isAdmin() || isPartner();
+        allow read, list: if isStaff() || (isSignedIn() && getUserData().role == 'dj' && resource.data.djId == request.auth.uid);
+        allow create, update, delete: if isStaff();
     }
 
     match /rental_items/{itemId} {
       allow read, list: if isSignedIn();
-      allow create, update, delete: if isAdmin() || isPartner();
+      allow create, update, delete: if isStaff();
     }
 
     match /rental_quotes/{quoteId} {
-      allow read, list, create, update, delete: if isAdmin() || isPartner();
+      allow read, list, create, update, delete: if isStaff();
     }
 
     match /app_config/{configId} {
-      allow read, list, create, update, delete: if isAdmin() || isPartner();
+      allow read, list, create, update, delete: if isStaff();
     }
 
     match /tasks/{taskId} {
-      function isStaff() { return isAdmin() || isPartner(); }
-      function isOwner() { return isSignedIn() && request.auth.uid == resource.data.ownerUid; }
+      function isTaskOwner() { return isSignedIn() && request.auth.uid == resource.data.ownerUid; }
       function isAssignee() {
         return isSignedIn()
-          && resource.data.assignedToUids != null
-          && (request.auth.uid in resource.data.assignedToUids);
+          && (
+            (resource.data.assignedToUids != null && request.auth.uid in resource.data.assignedToUids) ||
+            (resource.data.interestedUids != null && request.auth.uid in resource.data.interestedUids)
+          );
       }
-      function isCreator() { return isSignedIn() && request.auth.uid == request.auth.uid; }
+      function isCreator() { return isSignedIn() && (request.auth.uid == resource.data.creatorUid || request.auth.uid == resource.data.createdByUid); }
 
-      allow read, list: if isStaff() || isOwner() || isAssignee();
+      allow read, list: if isStaff() || isTaskOwner() || isAssignee() || isCreator();
+      allow create: if isSignedIn();
+      allow update: if isStaff() || isTaskOwner() || isAssignee() || isCreator();
+      allow delete: if isStaff() || isCreator();
 
-      allow create: if isSignedIn()
-        && request.resource.data.createdByUid == request.auth.uid
-        && request.resource.data.ownerUid is string
-        && request.resource.data.title is string
-        && request.resource.data.status is string;
+      // Subcoleção de logs
+      match /logs/{logId} {
+        // Função para validar acesso aos logs consultando a tarefa pai
+        function canAccessTaskLogs() {
+          let taskData = get(/databases/$(database)/documents/tasks/$(taskId)).data;
+          return isStaff() || (isSignedIn() && (
+            request.auth.uid == taskData.ownerUid ||
+            request.auth.uid == taskData.creatorUid ||
+            request.auth.uid == taskData.createdByUid ||
+            (taskData.interestedUids != null && request.auth.uid in taskData.interestedUids) ||
+            (taskData.assignedToUids != null && request.auth.uid in taskData.assignedToUids)
+          ));
+        }
 
-      allow update: if (isStaff() || isOwner() || isAssignee())
-        && request.resource.data.ownerUid == resource.data.ownerUid
-        && request.resource.data.createdByUid == resource.data.createdByUid
-        && request.resource.data.createdAt == resource.data.createdAt;
-
-      allow delete: if isStaff() || (isSignedIn() && request.auth.uid == resource.data.createdByUid);
+        allow read, list: if canAccessTaskLogs();
+        allow create: if isSignedIn();
+        allow update: if isSignedIn() && request.auth.uid == resource.data.authorUid;
+        allow delete: if false; // Logs são permanentes
+      }
     }
 
     // Regras para o Módulo de Captação de Convidados
     match /guest_events/{eventId} {
-      allow read: if true; 
-      allow list, create, update, delete: if isAdmin() || isPartner();
-      
+      allow read, list: if true;
       match /lists/{listId} {
-        allow read: if true; 
-        allow list, create, update, delete: if isAdmin() || isPartner();
+        allow read, list, update: if true;
       }
     }
 
     match /guest_submissions/{submissionId} {
       allow create: if true; 
-      allow list: if isAdmin() || isPartner() || request.query.filters.listId != null;
-      allow read, update, delete: if isAdmin() || isPartner();
+      allow list, read: if isStaff() || (isSignedIn() && request.query.filters.listId != null);
+      allow update, delete: if isStaff();
     }
 
     match /contacts/{contactId} {
-      allow read, list, create, update, delete: if isAdmin() || isPartner();
-    }
-
-    match /showcase_djs/{slug} {
-      allow read: if true;
-      allow create, update: if (isAdmin() || isPartner()) &&
-        slug.matches('[a-zA-Z0-9_-]{1,128}') &&
-        (request.resource.data == {'archived': true} ||
-          (request.resource.data.slug == slug &&
-           request.resource.data.nome is string &&
-           request.resource.data.estilos is list &&
-           request.resource.data.estilos.size() > 0 &&
-           request.resource.data.fotoUrl is string &&
-           request.resource.data.instagramHandle is string &&
-           request.resource.data.presskitUrl.matches('^(https://.*)?$') &&
-           request.resource.data.resumoBooking is string &&
-           request.resource.data.bioLonga is string));
+      allow read, list, create, update, delete: if isStaff();
     }
 
     match /slugs/{slug} {
-      allow read: if true; 
-      allow create, update, delete: if isAdmin() || isPartner();
+      allow read: if true;
+      allow create, update, delete: if isStaff();
     }
 
+    // Regras para Vitrine de DJs (Showcase)
+    match /showcase_djs/{slug} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    // Regras para Vitrine de Equipamentos (Experience)
+    match /experience_packages/{packageId} {
+      allow read: if true;
+      allow create, update, delete: if isStaff();
+    }
+
+    // Bloqueio padrão de segurança
     match /{document=**} {
       allow read, write: if false;
     }
