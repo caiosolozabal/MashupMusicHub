@@ -59,12 +59,13 @@ export type EventFormValues = z.infer<typeof eventFormSchema>;
 interface EventFormProps {
   event?: Event | null;
   onSubmit: (values: EventFormValues) => Promise<void>;
+  onPaymentSubmit?: (payment: Pick<EventFormValues, 'status_pagamento' | 'conta_que_recebeu'>) => Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
   onSuccessfulProofUpload?: (updatedEvent: Event) => void;
 }
 
-export default function EventForm({ event, onSubmit, onCancel, isLoading, onSuccessfulProofUpload }: EventFormProps) {
+export default function EventForm({ event, onSubmit, onPaymentSubmit, onCancel, isLoading, onSuccessfulProofUpload }: EventFormProps) {
   const { toast } = useToast();
   const { user, userDetails } = useAuth();
   const [selectedProofFile, setSelectedProofFile] = useState<File | null>(null);
@@ -211,8 +212,14 @@ export default function EventForm({ event, onSubmit, onCancel, isLoading, onSucc
   }, [searchQuery, event?.id, toast, form]);
 
 
+  const { dirtyFields } = form.formState;
+  const paymentOnly = !!event?.id && userDetails?.role === 'dj' &&
+    (dirtyFields.status_pagamento || dirtyFields.conta_que_recebeu) &&
+    Object.keys(dirtyFields).every(key => key === 'status_pagamento' || key === 'conta_que_recebeu');
+
   const handleSubmit = async (values: EventFormValues) => {
-    if (values.linkedEventId && event?.id) {
+    if (values.linkedEventId && event?.id &&
+        (values.linkedEventId !== event.linkedEventId || values.nome_evento !== event.nome_evento)) {
         const otherEventRef = doc(db, 'events', values.linkedEventId);
         await updateDoc(otherEventRef, {
             linkedEventId: event.id,
@@ -310,7 +317,21 @@ export default function EventForm({ event, onSubmit, onCancel, isLoading, onSucc
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
+      <form onSubmit={async e => {
+        if (isLoading) {
+          e.preventDefault();
+          return;
+        }
+        if (paymentOnly && onPaymentSubmit && form.getValues('status_pagamento') !== 'cancelado') {
+          e.preventDefault();
+          const payment = eventFormSchema.pick({ status_pagamento: true, conta_que_recebeu: true })
+            .safeParse(form.getValues());
+          if (payment.success) return onPaymentSubmit(payment.data);
+        }
+        return form.handleSubmit(handleSubmit, () => {
+          toast({ variant: 'destructive', title: 'Revise os campos destacados antes de salvar.' });
+        })(e);
+      }} className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField
             control={form.control}
@@ -594,7 +615,7 @@ export default function EventForm({ event, onSubmit, onCancel, isLoading, onSucc
             name="conta_que_recebeu"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Sinal Recebido Por:</FormLabel>
+                <FormLabel>Valores recebidos por:</FormLabel>
                 <Select onValueChange={field.onChange} value={field.value}>
                   <FormControl>
                     <SelectTrigger>
