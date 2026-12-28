@@ -6,6 +6,8 @@
 
 export interface PublicDj {
   slug: string;
+  focusX?: number;
+  focusY?: number;
   nome: string;
   instagramHandle: string;
   presskitUrl: string;
@@ -67,3 +69,9 @@ export const PUBLIC_DJS: PublicDj[] = [
     bioLonga: 'Originário da Sul do Rio de Janeiro, Solô (Caio Solozabal) descobriu sua paixão pela música ainda jovem. Aos 14 anos, iniciou sua trajetória como hobby, que rapidamente se transformou em dedicação profissional à discotecagem.\n\nAtuando no formato Open Format, Solô mistura com habilidade funk carioca, black music e música eletrônica, criando sets dinâmicos e conectados com diferentes públicos.\n\nAo longo da carreira, já se apresentou em eventos e festivais renomados como Kriok Festival, Alma Festival e JUCS, compartilhando o palco com artistas como L7nnon, Cabelinho e DJ Zullu. Também foi DJ residente da Fox Formaturas por dois anos, fortalecendo sua experiência em grandes produções.'
   }
 ];
+
+export function resolveDj(slug: string, record?: Partial<PublicDj> & { archived?: boolean }) {
+  if (record?.archived) return undefined;
+  if (!record) return PUBLIC_DJS.find(dj => dj.slug === slug);
+  return { ...record, slug } as PublicDj;
+}

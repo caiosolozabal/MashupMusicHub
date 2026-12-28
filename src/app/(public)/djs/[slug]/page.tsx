@@ -1,8 +1,19 @@
 
-import { PUBLIC_DJS } from '@/lib/public-djs';
+import { cache } from 'react';
+import { doc, getDocFromServer } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { resolveDj } from '@/lib/public-djs';
 import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import DjProfileClient from '@/components/public/DjProfileClient';
+
+export const dynamic = 'force-dynamic';
+
+const loadDj = cache(async (slug: string) => {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(slug)) return undefined;
+  const snapshot = await getDocFromServer(doc(db, 'publicDjs', slug));
+  return resolveDj(slug, snapshot.data());
+});
 
 interface DjProfilePageProps {
   params: {
@@ -11,7 +22,7 @@ interface DjProfilePageProps {
 }
 
 export async function generateMetadata({ params }: DjProfilePageProps): Promise<Metadata> {
-  const dj = PUBLIC_DJS.find((d) => d.slug === params.slug);
+  const dj = await loadDj(params.slug);
   
   if (!dj) return { title: 'DJ não encontrado' };
 
@@ -21,23 +32,13 @@ export async function generateMetadata({ params }: DjProfilePageProps): Promise<
     openGraph: {
       title: dj.nome,
       description: dj.resumoBooking,
-      images: [{ url: dj.fotoUrl }],
+      images: dj.fotoUrl ? [{ url: dj.fotoUrl }] : [],
     },
   };
 }
 
-export async function generateStaticParams() {
-  return PUBLIC_DJS.map((dj) => ({
-    slug: dj.slug,
-  }));
-}
-
-/**
- * Página de Perfil do DJ (Server Component).
- * O conteúdo visual é delegado ao componente Client para lidar com fallbacks de imagem.
- */
-export default function DjProfilePage({ params }: DjProfilePageProps) {
-  const dj = PUBLIC_DJS.find((d) => d.slug === params.slug);
+export default async function DjProfilePage({ params }: DjProfilePageProps) {
+  const dj = await loadDj(params.slug);
 
   if (!dj) {
     notFound();

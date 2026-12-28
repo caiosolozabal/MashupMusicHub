@@ -41,6 +41,12 @@ service firebase.storage {
       allow write: if isStaff();
     }
     
+    match /dj-photos/{photo} {
+      allow read: if true;
+      allow create: if isStaff() && request.resource.size <= 5242880 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
     // Bloqueio padrão para qualquer outro caminho
     match /{allPaths=**} {
       allow read, write: if false;

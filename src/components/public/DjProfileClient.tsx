@@ -27,12 +27,12 @@ export default function DjProfileClient({ dj }: { dj: PublicDj }) {
           {/* Coluna Imagem */}
           <div className="lg:col-span-5">
             <div className="relative aspect-[3/4] rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
-              {!imageError ? (
+              {dj.fotoUrl && !imageError ? (
                 <Image
                   src={dj.fotoUrl}
                   alt={dj.nome}
                   fill
-                  className="object-cover"
+                  className="object-cover" style={{objectPosition: (dj.focusX ?? 50)+"% "+(dj.focusY ?? 50)+"%"}}
                   onError={() => setImageError(true)}
                   unoptimized
                 />
@@ -77,16 +77,16 @@ export default function DjProfileClient({ dj }: { dj: PublicDj }) {
               </Button>
               
               <div className="flex gap-2">
-                <Button asChild variant="outline" size="lg" className="border-white/10 hover:border-primary hover:text-primary rounded-full px-6 py-7">
+                {dj.instagramHandle && <Button asChild variant="outline" size="lg" className="border-white/10 hover:border-primary hover:text-primary rounded-full px-6 py-7">
                   <Link href={`https://instagram.com/${dj.instagramHandle}`} target="_blank">
                     <Instagram className="h-5 w-5" />
                   </Link>
-                </Button>
-                <Button asChild variant="outline" size="lg" className="border-white/10 hover:border-primary hover:text-primary rounded-full px-6 py-7">
+                </Button>}
+                {dj.presskitUrl.startsWith('https://') && <Button asChild variant="outline" size="lg" className="border-white/10 hover:border-primary hover:text-primary rounded-full px-6 py-7">
                   <Link href={dj.presskitUrl} target="_blank">
                     <FileText className="h-5 w-5" />
                   </Link>
-                </Button>
+                </Button>}
               </div>
             </div>
           </div>

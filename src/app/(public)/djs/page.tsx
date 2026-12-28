@@ -2,15 +2,19 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { useState, useEffect, useMemo } from 'react';
-import { PUBLIC_DJS, type PublicDj } from '@/lib/public-djs';
+import { AuthContext } from '@/context/AuthContext';
+import DjEditor from '@/components/public/DjEditor';
+import { useContext, useState, useEffect, useMemo } from 'react';
+import { db } from '@/lib/firebase';
+import { collection, getDocsFromServer } from 'firebase/firestore';
+import { PUBLIC_DJS, resolveDj, type PublicDj } from '@/lib/public-djs';
 import { RENTAL_PACKAGES } from '@/lib/public-rental-packages';
 import { PackageCard } from '@/components/public/PackageCard';
 import { cn } from '@/lib/utils';
-import { Music2, Star } from 'lucide-react';
+import { Pencil, Plus, ArrowUpRight, Star } from 'lucide-react';
 
 function DjImage({ dj }: { dj: PublicDj }) {
-  const [error, setError] = useState(false);
+  const [error, setError] = useState(!dj.fotoUrl);
 
   if (error) {
     const initials = dj.nome.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
@@ -26,7 +30,8 @@ function DjImage({ dj }: { dj: PublicDj }) {
       src={dj.fotoUrl}
       alt={dj.nome}
       fill
-      className="object-cover transition-transform duration-700 group-hover:scale-110"
+      className="object-cover"
+      style={{objectPosition:(dj.focusX ?? 50)+'% '+(dj.focusY ?? 50)+'%'}}
       unoptimized={true}
       onError={() => setError(true)}
     />
@@ -35,6 +40,25 @@ function DjImage({ dj }: { dj: PublicDj }) {
 
 export default function DjsGridPage() {
   const [isMounted, setIsMounted] = useState(false);
+  const { user, role, loading } = useContext(AuthContext);
+  const manage = !loading && user && (role === 'admin' || role === 'partner');
+  const [editor, setEditor] = useState<PublicDj | null>();
+  const [publicDjs,setPublicDjs] = useState<PublicDj[]>([]);
+  const [failed,setFailed] = useState(false);
+  const [revision,refresh] = useState(0);
+  useEffect(()=>{
+    let cancelled = false;
+    setFailed(false);
+    getDocsFromServer(collection(db, 'publicDjs')).then(snapshot => {
+      if (cancelled) return;
+      const records = new Map(snapshot.docs.map(d => [d.id, d.data()]));
+      const slugs = new Set([...PUBLIC_DJS.map(d => d.slug), ...records.keys()]);
+      setPublicDjs(Array.from(slugs, slug => resolveDj(slug, records.get(slug)))
+        .filter((dj): dj is PublicDj => !!dj));
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  },[revision]);
+  const [activeSlug, setActiveSlug] = useState('djingrid');
   const [selectedStyle, setSelectedStyle] = useState('Todos');
 
   useEffect(() => {
@@ -44,21 +68,22 @@ export default function DjsGridPage() {
   // Extrair todos os estilos únicos para os filtros
   const allStyles = useMemo(() => {
     const styles = new Set<string>();
-    PUBLIC_DJS.forEach(dj => dj.estilos.forEach(s => styles.add(s)));
+    publicDjs.forEach(dj => dj.estilos.forEach(s => styles.add(s)));
     return ['Todos', ...Array.from(styles).sort()];
-  }, []);
+  }, [publicDjs]);
 
   // Filtrar DJs baseados na seleção
   const filteredDjs = useMemo(() => {
-    if (selectedStyle === 'Todos') return PUBLIC_DJS;
-    return PUBLIC_DJS.filter(dj => dj.estilos.includes(selectedStyle));
-  }, [selectedStyle]);
+    if (selectedStyle === 'Todos') return publicDjs;
+    return publicDjs.filter(dj => dj.estilos.includes(selectedStyle));
+  }, [selectedStyle,publicDjs]);
 
+  const active = filteredDjs.find(dj => dj.slug === activeSlug) ?? filteredDjs[0];
   if (!isMounted) return null;
 
   return (
     <div className="container mx-auto max-w-7xl px-4 py-16 sm:py-24">
-      <div className="mb-16 flex flex-col md:flex-row md:items-end justify-between gap-8">
+      <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-8">
         <div className="max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[10px] font-black uppercase tracking-[0.2em] mb-4">
             <Star className="h-3 w-3 fill-primary" /> Curadoria Exclusiva
@@ -90,61 +115,76 @@ export default function DjsGridPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6 sm:gap-8">
-        {filteredDjs.map((dj, index) => (
-          <div 
-            key={dj.slug} 
-            className="animate-in fade-in slide-in-from-bottom-4 duration-500" 
-            style={{ animationDelay: `${index * 50}ms` }}
-          >
-            <Link href={`/djs/${dj.slug}`} className="group relative flex flex-col h-full w-full">
-              {/* Card da Foto com Glow Neon */}
-              <div className="aspect-[3/4] w-full overflow-hidden rounded-xl bg-card ring-1 ring-white/10 transition-all duration-500 group-hover:ring-primary group-hover:shadow-[0_0_30px_rgba(132,255,30,0.2)] relative">
-                <div className="relative h-full w-full">
-                  <DjImage dj={dj} />
-                  {/* Overlay gradiente mais denso */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-transparent opacity-80" />
-                  
-                  {/* Badge de Hover */}
-                  <div className="absolute bottom-4 left-4 right-4 translate-y-4 opacity-0 transition-all duration-500 group-hover:translate-y-0 group-hover:opacity-100">
-                    <span className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-primary">
-                      Ver Perfil <Music2 className="h-3 w-3" />
-                    </span>
+      {manage && <button type="button" onClick={()=>setEditor(null)} className="mb-4 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 font-bold text-black"><Plus size={18}/>Adicionar DJ</button>}
+      {manage && editor !== undefined && <DjEditor dj={editor} onClose={()=>setEditor(undefined)} onSaved={slug=>{
+        setEditor(undefined);
+        setActiveSlug(slug);
+        setSelectedStyle('Todos');
+        refresh(n=>n+1);
+      }}/>}
+      {failed && <button onClick={()=>refresh(n=>n+1)}>Falha ao carregar o elenco. Tentar novamente</button>}
+      <section aria-label="Galeria de DJs" key={selectedStyle}>
+        {filteredDjs.length > 1 && (
+          <p className="mb-4 text-sm text-muted-foreground">
+            <span className="lg:hidden">Deslize para conhecer os DJs</span>
+            <span className="hidden lg:inline">Selecione um DJ para conhecer</span>
+          </p>
+        )}
+        <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-3 lg:gap-1.5">
+          {filteredDjs.map(dj => {
+            const selected = active === dj;
+            return (
+              <article
+                key={dj.slug}
+                onMouseEnter={() => setActiveSlug(dj.slug)}
+                className={cn(
+                  'relative isolate h-[min(68svh,36rem)] min-h-[25rem] shrink-0 snap-start overflow-hidden bg-card motion-safe:transition-[flex-grow] motion-safe:duration-500 lg:basis-0',
+                  filteredDjs.length === 1 ? 'w-full' : 'w-[88%] sm:w-[60%]',
+                  selected ? 'lg:min-w-28 lg:grow-[4]' : 'lg:min-w-28 lg:grow'
+                )}
+              >
+                <div className={cn('absolute inset-0 -z-10 motion-safe:transition-[filter] motion-safe:duration-500', !selected && 'lg:grayscale')}>
+                  <DjImage key={dj.fotoUrl} dj={dj} />
+                </div>
+                <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black via-black/30 to-transparent" />
+                <button
+                  type="button"
+                  aria-label={`Destacar ${dj.nome}`}
+                  aria-pressed={selected}
+                  onFocus={() => setActiveSlug(dj.slug)}
+                  onClick={() => setActiveSlug(dj.slug)}
+                  className="absolute inset-0 hidden w-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:block"
+                >
+                  {!selected && <Plus className="absolute right-3 top-4 text-white" />}
+                </button>
+                {manage && (
+                  <button type="button" aria-label={'Editar '+dj.nome} onClick={()=>setEditor(dj)}
+                    className="absolute left-2 top-3 flex items-center gap-1 rounded-full bg-black/80 p-2 text-sm text-white hover:text-primary">
+                    <Pencil size={16}/>{selected && 'Editar'}
+                  </button>
+                )}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 p-5 text-white lg:p-3">
+                  <h2 className={cn('font-headline font-black tracking-tight text-4xl', selected ? 'lg:text-5xl' : 'lg:text-lg')}>
+                    {dj.nome}
+                  </h2>
+                  <div className={cn('mt-2', !selected && 'lg:hidden')}>
+                    <p className="text-sm font-semibold">{dj.estilos.join(' · ')}</p>
+                    <p className="mt-2 line-clamp-3 max-w-md text-sm text-white/85">{dj.resumoBooking}</p>
+                    <Link href={`/djs/${dj.slug}`} className="pointer-events-auto mt-5 inline-flex items-center gap-2 rounded-md bg-primary px-5 py-3 font-bold text-black hover:bg-white">
+                      Ver perfil <ArrowUpRight size={18} />
+                    </Link>
                   </div>
                 </div>
-              </div>
-              
-              <div className="mt-6 flex flex-col flex-1 space-y-3 px-1">
-                <h3 className="text-xl font-black text-foreground font-headline truncate group-hover:text-primary transition-colors uppercase tracking-tight leading-none">
-                  {dj.nome}
-                </h3>
-                
-                <div className="flex flex-wrap gap-1.5">
-                  {dj.estilos.map((estilo) => (
-                    <span 
-                      key={estilo} 
-                      className="text-[8px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-muted-foreground uppercase font-black tracking-widest group-hover:border-primary/30 group-hover:text-primary/80 transition-colors"
-                    >
-                      {estilo}
-                    </span>
-                  ))}
-                </div>
-
-                <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed font-body">
-                  {dj.resumoBooking}
-                </p>
-              </div>
-            </Link>
-          </div>
-        ))}
-
-        {/* Card de Locação como Teaser */}
-        {(selectedStyle === 'Todos' || selectedStyle === 'Open Format') && (
-          <div className="animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300">
-            <PackageCard pkg={RENTAL_PACKAGES[2]} />
-          </div>
-        )}
-      </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+      {(selectedStyle === 'Todos' || selectedStyle === 'Open Format') && (
+        <div className="mt-10 max-w-sm">
+          <PackageCard pkg={RENTAL_PACKAGES[2]} />
+        </div>
+      )}
     </div>
   );
 }

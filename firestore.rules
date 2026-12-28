@@ -27,7 +27,11 @@ service cloud.firestore {
     // Regras de Usuários - Permite listagem para usuários logados para possibilitar seleção de destinatários
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isPartner());
-      allow create, update: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isPartner());
+      allow create: if isAdmin() || isPartner() ||
+        (isSignedIn() && request.auth.uid == userId && request.resource.data.role == 'dj');
+      allow update: if isAdmin() || isPartner() ||
+        (isSignedIn() && request.auth.uid == userId &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
       allow list: if isSignedIn();
     }
     
@@ -105,6 +109,22 @@ service cloud.firestore {
 
     match /contacts/{contactId} {
       allow read, list, create, update, delete: if isAdmin() || isPartner();
+    }
+
+    match /publicDjs/{slug} {
+      allow read: if true;
+      allow create, update: if (isAdmin() || isPartner()) &&
+        slug.matches('[a-zA-Z0-9_-]{1,128}') &&
+        (request.resource.data == {'archived': true} ||
+          (request.resource.data.slug == slug &&
+           request.resource.data.nome is string &&
+           request.resource.data.estilos is list &&
+           request.resource.data.estilos.size() > 0 &&
+           request.resource.data.fotoUrl is string &&
+           request.resource.data.instagramHandle is string &&
+           request.resource.data.presskitUrl.matches('^(https://.*)?$') &&
+           request.resource.data.resumoBooking is string &&
+           request.resource.data.bioLonga is string));
     }
 
     match /slugs/{slug} {
